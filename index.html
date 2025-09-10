@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Summer Term Timetable Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.8/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/interaction@6.1.8/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/daygrid@6.1.8/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/timegrid@6.1.8/index.global.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/0.5.0-beta4/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style id="app-style">
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f9fafb;
+      color: #1f2937;
+    }
+    
+    .course-block {
+      border-radius: 4px;
+      padding: 8px;
+      margin-bottom: 2px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .course-block:hover {
+      transform: scale(1.02);
+    }
+    
+    .toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 12px 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      z-index: 9999;
+      opacity: 0;
+      transform: translateY(-20px);
+      transition: all 0.3s ease;
+    }
+    
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    
+    .fc-timegrid-slot {
+      height: 40px !important;
+    }
+    
+    .fc-event {
+      cursor: pointer;
+    }
+    
+    .fc-event-main {
+      padding: 4px;
+    }
+    
+    .fc-theme-standard .fc-scrollgrid {
+      border-radius: 8px;
+    }
+
+    .fc .fc-col-header-cell-cushion {
+      padding: 10px 4px;
+    }
+
+    .fc .fc-timegrid-slot-minor {
+      border-top-style: none;
+    }
+    
+    .shine-effect {
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .shine-effect::after {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: linear-gradient(
+        to bottom right,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.1) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      transform: rotate(45deg);
+      animation: shine 2s infinite;
+    }
+    
+    @keyframes shine {
+      0% {
+        transform: translateX(-100%) rotate(45deg);
+      }
+      100% {
+        transform: translateX(100%) rotate(45deg);
+      }
+    }
+
+    .highlighted {
+      box-shadow: 0 0 0 2px #3b82f6 inset;
+      animation: pulse 1.5s infinite;
+    }
+    
+    @keyframes pulse {
+      0% {
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7);
+      }
+      70% {
+        box-shadow: 0 0 0 6px rgba(59, 130, 246, 0);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+      }
+    }
+
+    .loader {
+      width: 30px;
+      height: 30px;
+      border: 3px solid #f3f4f6;
+      border-radius: 50%;
+      border-top-color: #3b82f6;
+      animation: spin 1s infinite linear;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-lg">
+      <div class="container mx-auto px-4 py-6">
+        <div class="flex justify-between items-center">
+          <div>
+            <h1 class="text-3xl font-bold">Summer Term Timetable Generator</h1>
+            <p class="text-blue-100 mt-1">Build, refine, and share your summer course schedule</p>
+          </div>
+          <div>
+            <button id="help-btn" class="bg-white/20 hover:bg-white/30 text-white px-4 py-2 rounded-lg transition flex items-center">
+              <i class="fas fa-question-circle mr-2"></i> Help
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="container mx-auto px-4 py-6 flex-grow flex flex-col lg:flex-row gap-6">
+      <!-- Left Column: Course Form + Calendar -->
+      <div class="lg:w-3/4 flex flex-col gap-6">
+        <!-- Course Entry Form -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h2 class="text-xl font-semibold mb-4 flex items-center">
+            <i class="fas fa-plus-circle text-blue-600 mr-2"></i> Add Course to Timetable
+          </h2>
+          
+          <form id="course-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="md:col-span-2">
+              <label for="course-name" class="block text-sm font-medium text-gray-700 mb-1">Course Name & Code</label>
+              <input type="text" id="course-name" name="course-name" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="E.g., CS101 - Intro to Computer Science">
+            </div>
+            
+            <div>
+              <label for="preferred-days" class="block text-sm font-medium text-gray-700 mb-1">Preferred Days</label>
+              <div class="flex flex-wrap gap-2">
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="days" value="monday" class="rounded text-blue-600">
+                  <span class="ml-1">Mon</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="days" value="tuesday" class="rounded text-blue-600">
+                  <span class="ml-1">Tue</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="days" value="wednesday" class="rounded text-blue-600">
+                  <span class="ml-1">Wed</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="days" value="thursday" class="rounded text-blue-600">
+                  <span class="ml-1">Thu</span>
+                </label>
+                <label class="inline-flex items-center">
+                  <input type="checkbox" name="days" value="friday" class="rounded text-blue-600">
+                  <span class="ml-1">Fri</span>
+                </label>
+              </div>
+            </div>
+            
+            <div>
+              <label for="preferred-times" class="block text-sm font-medium text-gray-700 mb-1">Preferred Time Range</label>
+              <div class="flex items-center gap-2">
+                <select id="time-start" class="px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="8:00">8:00 AM</option>
+                  <option value="9:00">9:00 AM</option>
+                  <option value="10:00">10:00 AM</option>
+                  <option value="11:00">11:00 AM</option>
+                  <option value="12:00">12:00 PM</option>
+                  <option value="13:00">1:00 PM</option>
+                  <option value="14:00">2:00 PM</option>
+                  <option value="15:00">3:00 PM</option>
+                  <option value="16:00">4:00 PM</option>
+                  <option value="17:00">5:00 PM</option>
+                  <option value="18:00">6:00 PM</option>
+                </select>
+                <span>to</span>
+                <select id="time-end" class="px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="9:00">9:00 AM</option>
+                  <option value="10:00">10:00 AM</option>
+                  <option value="11:00">11:00 AM</option>
+                  <option value="12:00">12:00 PM</option>
+                  <option value="13:00">1:00 PM</option>
+                  <option value="14:00">2:00 PM</option>
+                  <option value="15:00">3:00 PM</option>
+                  <option value="16:00">4:00 PM</option>
+                  <option value="17:00">5:00 PM</option>
+                  <option value="18:00">6:00 PM</option>
+                  <option value="19:00" selected>7:00 PM</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="md:col-span-2">
+              <label for="additional-preferences" class="block text-sm font-medium text-gray-700 mb-1">Additional Preferences</label>
+              <textarea id="additional-preferences" name="additional-preferences" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="E.g., Prefer morning classes, need 1-hour break for lunch, etc."></textarea>
+            </div>
+            
+            <div class="md:col-span-2 flex gap-3 justify-end">
+              <button type="button" id="add-course-btn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg transition flex items-center">
+                <i class="fas fa-plus mr-2"></i> Add Course
+              </button>
+              <button type="button" id="generate-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg transition flex items-center shine-effect">
+                <i class="fas fa-magic mr-2"></i> Generate Optimal Schedule
+              </button>
+            </div>
+          </form>
+        </div>
+        
+        <!-- Calendar View -->
+        <div class="bg-white rounded-xl shadow-md p-6 flex-grow">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-semibold flex items-center">
+              <i class="fas fa-calendar-alt text-blue-600 mr-2"></i> Summer Term Timetable
+            </h2>
+            <div class="flex gap-2">
+              <select id="view-mode" class="px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="timeGridWeek" selected>Weekly View</option>
+                <option value="timeGridDay">Daily View</option>
+              </select>
+            </div>
+          </div>
+          <div id="calendar-container" class="h-[600px]"></div>
+        </div>
+      </div>
+      
+      <!-- Right Sidebar -->
+      <div class="lg:w-1/4 flex flex-col gap-6">
+        <!-- Export & Share Controls -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h2 class="text-xl font-semibold mb-4 flex items-center">
+            <i class="fas fa-share-alt text-blue-600 mr-2"></i> Export & Share
+          </h2>
+          
+          <div class="space-y-3">
+            <button id="export-pdf-btn" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-3 rounded-lg transition flex items-center justify-center">
+              <i class="fas fa-file-pdf text-red-600 mr-2"></i> Download as PDF
+            </button>
+            
+            <button id="export-google-btn" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-3 rounded-lg transition flex items-center justify-center">
+              <i class="fab fa-google text-green-600 mr-2"></i> Export to Google Calendar
+            </button>
+            
+            <button id="export-outlook-btn" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-3 rounded-lg transition flex items-center justify-center">
+              <i class="far fa-envelope text-blue-600 mr-2"></i> Export to Outlook
+            </button>
+            
+            <div class="border-t border-gray-200 pt-3 mt-3">
+              <p class="text-sm text-gray-600 mb-2">Share with others:</p>
+              <button id="share-link-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-lg transition flex items-center justify-center">
+                <i class="fas fa-link mr-2"></i> Copy Read-Only Link
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Notifications Panel -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h2 class="text-xl font-semibold mb-4 flex items-center">
+            <i class="fas fa-bell text-blue-600 mr-2"></i> Notifications
+          </h2>
+          
+          <div class="space-y-4">
+            <div>
+              <label class="flex items-center mb-2">
+                <input type="checkbox" id="enable-notifications" class="rounded text-blue-600 mr-2">
+                <span class="text-gray-800">Enable class reminders</span>
+              </label>
+              
+              <div id="notification-options" class="ml-6 space-y-2 hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Reminder lead time:</label>
+                <div class="flex flex-wrap gap-2">
+                  <label class="inline-flex items-center">
+                    <input type="radio" name="reminder-time" value="15" class="text-blue-600" checked>
+                    <span class="ml-1">15 min</span>
+                  </label>
+                  <label class="inline-flex items-center">
+                    <input type="radio" name="reminder-time" value="30" class="text-blue-600">
+                    <span class="ml-1">30 min</span>
+                  </label>
+                  <label class="inline-flex items-center">
+                    <input type="radio" name="reminder-time" value="60" class="text-blue-600">
+                    <span class="ml-1">1 hour</span>
+                  </label>
+                  <label class="inline-flex items-center">
+                    <input type="radio" name="reminder-time" value="custom" class="text-blue-600">
+                    <span class="ml-1">Custom</span>
+                  </label>
+                </div>
+                
+                <div id="custom-reminder-time" class="hidden mt-2">
+                  <div class="flex items-center gap-2">
+                    <input type="number" min="1" max="1440" value="45" class="w-16 px-2 py-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <select class="px-2 py-1 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                      <option value="minutes">Minutes</option>
+                      <option value="hours">Hours</option>
+                    </select>
+                  </div>
+                </div>
+                
+                <div class="mt-3">
+                  <label class="block text-sm font-medium text-gray-700 mb-1">Notification method:</label>
+                  <select id="notification-method" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="app">In-app notification</option>
+                    <option value="email">Email</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+                
+                <div id="email-notification-setting" class="mt-3 hidden">
+                  <label class="block text-sm font-medium text-gray-700 mb-1">Email address:</label>
+                  <input type="email" placeholder="your@email.com" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <button id="save-notification-settings" class="mt-3 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition w-full">
+                  Save Settings
+                </button>
+              </div>
+            </div>
+            
+            <div class="border-t border-gray-200 pt-4 mt-4">
+              <h3 class="font-medium text-gray-800 mb-2">Course-specific reminders</h3>
+              <div id="course-reminders" class="space-y-3">
+                <p class="text-sm text-gray-500 italic">Add courses to your timetable to set course-specific reminders</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Stats Panel -->
+        <div class="bg-white rounded-xl shadow-md p-6">
+          <h2 class="text-xl font-semibold mb-3 flex items-center">
+            <i class="fas fa-chart-pie text-blue-600 mr-2"></i> Timetable Stats
+          </h2>
+          
+          <div class="space-y-3 text-sm">
+            <div class="flex justify-between">
+              <span class="text-gray-600">Total Courses:</span>
+              <span id="total-courses" class="font-medium">0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-600">Course Hours/Week:</span>
+              <span id="total-hours" class="font-medium">0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-600">Busiest Day:</span>
+              <span id="busiest-day" class="font-medium">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-600">Free Days:</span>
+              <span id="free-days" class="font-medium">All</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-6">
+      <div class="container mx-auto px-4">
+        <div class="flex flex-col md:flex-row justify-between items-center">
+          <div class="mb-4 md:mb-0">
+            <p>&copy; 2025 Summer Term Timetable Generator</p>
+          </div>
+          <div class="flex gap-4">
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-white transition">Privacy Policy</a>
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-white transition">Terms of Use</a>
+            <a href="javascript:void(0)" class="text-gray-300 hover:text-white transition">Support</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modals & Overlays -->
+  <!-- Course Edit Modal -->
+  <div id="edit-course-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl shadow-xl p-6 max-w-lg w-full mx-4">
+      <h3 class="text-xl font-semibold mb-4">Edit Course</h3>
+      <form id="edit-course-form">
+        <div class="mb-4">
+          <label for="edit-course-name" class="block text-sm font-medium text-gray-700 mb-1">Course Name & Code</label>
+          <input type="text" id="edit-course-name" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        
+        <div class="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Days</label>
+            <div class="flex flex-wrap gap-2">
+              <label class="inline-flex items-center">
+                <input type="checkbox" name="edit-days" value="monday" class="rounded text-blue-600">
+                <span class="ml-1">Mon</span>
+              </label>
+              <label class="inline-flex items-center">
+                <input type="checkbox" name="edit-days" value="tuesday" class="rounded text-blue-600">
+                <span class="ml-1">Tue</span>
+              </label>
+              <label class="inline-flex items-center">
+                <input type="checkbox" name="edit-days" value="wednesday" class="rounded text-blue-600">
+                <span class="ml-1">Wed</span>
+              </label>
+              <label class="inline-flex items-center">
+                <input type="checkbox" name="edit-days" value="thursday" class="rounded text-blue-600">
+                <span class="ml-1">Thu</span>
+              </label>
+              <label class="inline-flex items-center">
+                <input type="checkbox" name="edit-days" value="friday" class="rounded text-blue-600">
+                <span class="ml-1">Fri</span>
+              </label>
+            </div>
+          </div>
+          
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Time</label>
+            <div class="flex items-center gap-2">
+              <select id="edit-time-start" class="px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="8:00">8:00 AM</option>
+                <option value="9:00">9:00 AM</option>
+                <option value="10:00">10:00 AM</option>
+                <option value="11:00">11:00 AM</option>
+                <option value="12:00">12:00 PM</option>
+                <option value="13:00">1:00 PM</option>
+                <option value="14:00">2:00 PM</option>
+                <option value="15:00">3:00 PM</option>
+                <option value="16:00">4:00 PM</option>
+                <option value="17:00">5:00 PM</option>
+                <option value="18:00">6:00 PM</option>
+              </select>
+              <span>to</span>
+              <select id="edit-time-end" class="px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="9:00">9:00 AM</option>
+                <option value="10:00">10:00 AM</option>
+                <option value="11:00">11:00 AM</option>
+                <option value="12:00">12:00 PM</option>
+                <option value="13:00">1:00 PM</option>
+                <option value="14:00">2:00 PM</option>
+                <option value="15:00">3:00 PM</option>
+                <option value="16:00">4:00 PM</option>
+                <option value="17:00">5:00 PM</option>
+                <option value="18:00">6:00 PM</option>
+                <option value="19:00">7:00 PM</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        
+        <div class="mb-4">
+          <label for="edit-preferences" class="block text-sm font-medium text-gray-700 mb-1">Additional Preferences</label>
+          <textarea id="edit-preferences" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+        </div>
+        
+        <input type="hidden" id="edit-course-id">
+        
+        <div class="flex justify-end gap-3 mt-6">
+          <button type="button" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition" id="edit-course-cancel">Cancel</button>
+          <button type="button" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition" id="edit-course-save">Save Changes</button>
+          <button type="button" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition" id="edit-course-delete">Delete Course</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl shadow-xl p-6 max-w-2xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+      <div class="flex justify-between items-start mb-4">
+        <h3 class="text-xl font-semibold">How to Use the Summer Term Timetable Generator</h3>
+        <button id="close-help" class="text-gray-400 hover:text-gray-600">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      
+      <div class="space-y-4">
+        <div>
+          <h4 class="font-medium text-lg">Adding Courses</h4>
+          <p class="text-gray-600">Fill out the course form at the top with course details, preferred days and times, then click "Add Course" to add it to your timetable.</p>
+        </div>
+        
+        <div>
+          <h4 class="font-medium text-lg">Generating an Optimal Schedule</h4>
+          <p class="text-gray-600">After adding your courses, click the "Generate Optimal Schedule" button to have the system suggest the best timetable arrangement based on your preferences.</p>
+        </div>
+        
+        <div>
+          <h4 class="font-medium text-lg">Editing Courses</h4>
+          <p class="text-gray-600">Click on any course in the calendar to edit its details, change time/day, or delete it.</p>
+        </div>
+        
+        <div>
+          <h4 class="font-medium text-lg">Sharing Your Timetable</h4>
+          <p class="text-gray-600">Use the Export & Share panel on the right to download your timetable as a PDF, export to calendar apps, or share a read-only link with others.</p>
+        </div>
+        
+        <div>
+          <h4 class="font-medium text-lg">Setting Up Notifications</h4>
+          <p class="text-gray-600">Enable class reminders and customize when and how you'd like to be notified about upcoming classes.</p>
+        </div>
+      </div>
+      
+      <div class="mt-6 pt-4 border-t border-gray-200">
+        <button class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition w-full" id="close-help-btn">Got It!</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Toast Notification -->
+  <div id="toast" class="toast bg-green-600 text-white">
+    <span id="toast-message">Action completed successfully!</span>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white p-6 rounded-lg shadow-lg flex items-center">
+      <div class="loader mr-3"></div>
+      <p id="loading-message" class="text-gray-800 font-medium">Generating optimal schedule...</p>
+    </div>
+  </div>
+
+  <script id="app-script">
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize FullCalendar
+      let calendar = new FullCalendar.Calendar(document.getElementById('calendar-container'), {
+        initialView: 'timeGridWeek',
+        headerToolbar: {
+          left: '',
+          center: '',
+          right: ''
+        },
+        slotMinTime: '08:00:00',
+        slotMaxTime: '19:00:00',
+        allDaySlot: false,
+        weekends: false,
+        height: '100%',
+        slotDuration: '01:00:00',
+        editable: true,
+        eventDurationEditable: true,
+        eventStartEditable: true,
+        eventResizableFromStart: true,
+        nowIndicator: true,
+        events: [],
+        eventClick: function(info) {
+          showEditCourseModal(info.event);
+        },
+        eventDrop: function(info) {
+          showToast("Course time updated successfully");
+          updateLocalStorage();
+        },
+        eventResize: function(info) {
+          showToast("Course duration updated successfully");
+          updateLocalStorage();
+        }
+      });
+      calendar.render();
+      
+      // Switch view mode
+      document.getElementById('view-mode').addEventListener('change', function() {
+        calendar.changeView(this.value);
+      });
+      
+      // Add Course Button
+      document.getElementById('add-course-btn').addEventListener('click', function() {
+        addCourse();
+      });
+      
+      // Generate Schedule Button
+      document.getElementById('generate-btn').addEventListener('click', function() {
+        generateSchedule();
+      });
+      
+      // Export PDF Button
+      document.getElementById('export-pdf-btn').addEventListener('click', function() {
+        exportPDF();
+      });
+      
+      // Export to Google Calendar Button
+      document.getElementById('export-google-btn').addEventListener('click', function() {
+        showToast("This is a prototype feature for exporting to Google Calendar");
+      });
+      
+      // Export to Outlook Button
+      document.getElementById('export-outlook-btn').addEventListener('click', function() {
+        showToast("This is a prototype feature for exporting to Outlook");
+      });
+      
+      // Copy Share Link Button
+      document.getElementById('share-link-btn').addEventListener('click', function() {
+        copyShareLink();
+      });
+      
+      // Enable Notifications Checkbox
+      document.getElementById('enable-notifications').addEventListener('change', function() {
+        const notifOptions = document.getElementById('notification-options');
+        if (this.checked) {
+          notifOptions.classList.remove('hidden');
+        } else {
+          notifOptions.classList.add('hidden');
+        }
+      });
+      
+      // Custom Reminder Time Radio
+      document.querySelectorAll('input[name="reminder-time"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+          const customTimeDiv = document.getElementById('custom-reminder-time');
+          if (this.value === 'custom') {
+            customTimeDiv.classList.remove('hidden');
+          } else {
+            customTimeDiv.classList.add('hidden');
+          }
+        });
+      });
+      
+      // Notification Method Dropdown
+      document.getElementById('notification-method').addEventListener('change', function() {
+        const emailSettings = document.getElementById('email-notification-setting');
+        if (this.value === 'email' || this.value === 'both') {
+          emailSettings.classList.remove('hidden');
+        } else {
+          emailSettings.classList.add('hidden');
+        }
+      });
+      
+      // Save Notification Settings Button
+      document.getElementById('save-notification-settings').addEventListener('click', function() {
+        showToast("Notification settings saved successfully");
+      });
+      
+      // Edit Course Modal
+      document.getElementById('edit-course-cancel').addEventListener('click', function() {
+        document.getElementById('edit-course-modal').classList.add('hidden');
+      });
+      
+      document.getElementById('edit-course-save').addEventListener('click', function() {
+        saveEditedCourse();
+      });
+      
+      document.getElementById('edit-course-delete').addEventListener('click', function() {
+        deleteCourse();
+      });
+      
+      // Help Modal
+      document.getElementById('help-btn').addEventListener('click', function() {
+        document.getElementById('help-modal').classList.remove('hidden');
+      });
+      
+      document.getElementById('close-help').addEventListener('click', function() {
+        document.getElementById('help-modal').classList.add('hidden');
+      });
+      
+      document.getElementById('close-help-btn').addEventListener('click', function() {
+        document.getElementById('help-modal').classList.add('hidden');
+      });
+      
+      // Load saved courses from localStorage
+      loadFromLocalStorage();
+      
+      // Functions
+      function addCourse() {
+        const courseName = document.getElementById('course-name').value.trim();
+        if (!courseName) {
+          showToast("Please enter a course name", "error");
+          return;
+        }
+        
+        // Get selected days
+        const dayCheckboxes = document.querySelectorAll('input[name="days"]:checked');
+        if (dayCheckboxes.length === 0) {
+          showToast("Please select at least one day", "error");
+          return;
+        }
+        
+        const startTime = document.getElementById('time-start').value;
+        const endTime = document.getElementById('time-end').value;
+        
+        // Create events for each selected day
+        const courseId = 'course_' + Date.now();
+        const courseColor = getRandomColor();
+        
+        dayCheckboxes.forEach(checkbox => {
+          const day = checkbox.value;
+          const dayNumber = getDayNumber(day);
+          
+          // Create a date for the selected day in the current week
+          const now = new Date();
+          const currentDay = now.getDay();
+          const daysToAdd = (dayNumber - currentDay + 7) % 7;
+          const eventDate = new Date(now);
+          eventDate.setDate(now.getDate() + daysToAdd);
+          
+          const startDateTime = new Date(eventDate);
+          startDateTime.setHours(parseInt(startTime.split(':')[0]), 0, 0);
+          
+          const endDateTime = new Date(eventDate);
+          endDateTime.setHours(parseInt(endTime.split(':')[0]), 0, 0);
+          
+          // Add event to calendar
+          calendar.addEvent({
+            id: courseId + '_' + day,
+            title: courseName,
+            start: startDateTime,
+            end: endDateTime,
+            backgroundColor: courseColor,
+            borderColor: courseColor,
+            textColor: '#ffffff',
+            extendedProps: {
+              courseId: courseId,
+              preferences: document.getElementById('additional-preferences').value,
+            }
+          });
+        });
+        
+        // Clear the form
+        document.getElementById('course-name').value = '';
+        document.querySelectorAll('input[name="days"]').forEach(checkbox => checkbox.checked = false);
+        document.getElementById('additional-preferences').value = '';
+        
+        // Show success message
+        showToast("Course added successfully");
+        
+        // Update localStorage
+        updateLocalStorage();
+        
+        // Update stats
+        updateStats();
+      }
+      
+      function generateSchedule() {
+        const events = calendar.getEvents();
+        if (events.length === 0) {
+          showToast("Please add at least one course first", "error");
+          return;
+        }
+        
+        // Show loading overlay
+        document.getElementById('loading-overlay').classList.remove('hidden');
+        
+        // Simulate API call for optimal schedule
+        setTimeout(() => {
+          // Hide loading overlay
+          document.getElementById('loading-overlay').classList.add('hidden');
+          
+          // Highlight events with a "suggested optimization"
+          const allEvents = calendar.getEvents();
+          allEvents.forEach(event => {
+            event.setProp('classNames', ['highlighted']);
+          });
+          
+          showToast("Optimal schedule generated! Review the highlighted suggestions.");
+        }, 1500);
+      }
+      
+      function showEditCourseModal(event) {
+        const courseId = event.extendedProps.courseId;
+        const allEvents = calendar.getEvents().filter(e => e.extendedProps.courseId === courseId);
+        const firstEvent = allEvents[0];
+        
+        // Fill form fields
+        document.getElementById('edit-course-id').value = courseId;
+        document.getElementById('edit-course-name').value = event.title;
+        document.getElementById('edit-preferences').value = event.extendedProps.preferences || '';
+        
+        // Check days
+        const selectedDays = allEvents.map(e => {
+          const dayNum = new Date(e.start).getDay();
+          return getDayName(dayNum);
